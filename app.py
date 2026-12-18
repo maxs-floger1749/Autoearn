@@ -151,13 +151,23 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e: return self.send({"error":str(e)},400)
     def log_message(self,*args): pass
 
+def scheduler():
+    interval=max(1,int(CFG.get("scan_interval_hours",6)))*3600
+    while True:
+        time.sleep(interval)
+        try:
+            print("Плановое сканирование:",scan_all(),flush=True)
+        except Exception as e:
+            print("Ошибка планового сканирования:",e,flush=True)
+
 def main():
     init_db()
     if os.environ.get("AUTOEARN_SCAN_ON_START","1")=="1":
-        try: print("Первое сканирование:",scan_all())
-        except Exception as e: print("Ошибка сканирования:",e)
+        try: print("Первое сканирование:",scan_all(),flush=True)
+        except Exception as e: print("Ошибка сканирования:",e,flush=True)
+    threading.Thread(target=scheduler,daemon=True,name="autoearn-scheduler").start()
     host=CFG.get("host","127.0.0.1"); port=int(CFG.get("port",8765))
-    print(f"AUTO MONEY AI MAX Россия · http://{host}:{port}")
+    print(f"AUTO MONEY AI MAX Россия · http://{host}:{port}",flush=True)
     ThreadingHTTPServer((host,port),Handler).serve_forever()
 
 if __name__=="__main__": main()
