@@ -4,6 +4,7 @@ import json, os, re, sqlite3, threading, time, urllib.request, urllib.parse, xml
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import sales
 
 ROOT=Path(__file__).resolve().parent
 DATA=ROOT/"data"; DATA.mkdir(exist_ok=True)
@@ -31,6 +32,7 @@ def init_db():
         id INTEGER PRIMARY KEY,source TEXT,found INTEGER,added INTEGER,error TEXT,created TEXT)""")
         db.execute("CREATE INDEX IF NOT EXISTS idx_opp_score ON opportunities(score DESC)")
         db.execute("CREATE INDEX IF NOT EXISTS idx_opp_status ON opportunities(status)")
+    sales.init(DB)
 
 def request(url,headers=None):
     h={"User-Agent":"Autoearn/1.0 (personal job search)","Accept":"application/json, application/rss+xml, application/xml"}
@@ -108,7 +110,7 @@ def payload():
         earnings=[dict(x) for x in db.execute("SELECT * FROM earnings ORDER BY id DESC LIMIT 100")]
         counts={x["status"]:x["n"] for x in db.execute("SELECT status,COUNT(*) n FROM opportunities GROUP BY status")}
         total=db.execute("SELECT COUNT(*) FROM opportunities").fetchone()[0]
-    return {"jobs":jobs,"earnings":earnings,"counts":counts,"total":total,"state":STATE,"config":CFG}
+    return {"jobs":jobs,"earnings":earnings,"counts":counts,"total":total,"state":STATE,"config":CFG,"leads":sales.list_leads(DB)}
 
 PAGE="""<!doctype html><html lang=ru><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Autoearn MAX Россия</title>
 <style>body{font:16px system-ui;background:#101827;color:#eef2ff;margin:0;padding:20px}main{max-width:1000px;margin:auto}.card{background:#1d2a3e;border-radius:14px;padding:16px;margin:12px 0}button,select,input{padding:10px;border:0;border-radius:8px;margin:4px}button{background:#6ee7b7;color:#10251e;font-weight:bold}.muted{color:#aab8ca}.job{border-top:1px solid #40516b;padding:12px 0}a{color:#7dd3fc}.pill{padding:3px 8px;background:#334155;border-radius:8px}</style>
@@ -132,6 +134,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path=="/": return self.send(PAGE,ctype="text/html; charset=utf-8")
         if self.path=="/api": return self.send(payload())
+        if self.path=="/api/leads": return self.send({"leads":sales.list_leads(DB)})
         self.send({"error":"not found"},404)
     def do_POST(self):
         try: d=json.loads(self.rfile.read(int(self.headers.get("Content-Length",0))) or b"{}")
@@ -147,6 +150,14 @@ class Handler(BaseHTTPRequestHandler):
                 if amount<=0: raise ValueError("Сумма должна быть положительной")
                 with connect() as db: db.execute("INSERT INTO earnings(source,amount,currency,note,created) VALUES(?,?,'RUB','',?)",(d.get("source","Выплата")[:200],amount,now()))
                 return self.send({"ok":True})
+            if self.path=="/api/leads":
+                lead_id=sales.add_lead(DB,d)
+                return self.send({"ok":True,"id":lead_id},201)
+            if self.path=="/api/lead-status":
+                sales.update_lead(DB,d)
+                return self.send({"ok":True})
+            if self.path=="/api/proposal":
+                return self.send({"proposal":sales.proposal(d)})
             return self.send({"error":"not found"},404)
         except Exception as e: return self.send({"error":str(e)},400)
     def log_message(self,*args): pass
