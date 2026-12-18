@@ -31,6 +31,7 @@ def run_cycle():
     try:
         # Используем существующий сканер вакансий.
         import max
+        max.init_db()
         max.scan_all()
         result["scan"] = "completed"
 

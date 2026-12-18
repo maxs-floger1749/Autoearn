@@ -6,11 +6,12 @@
 secrets/
 credentials/
 __pycache__/
-*.pyc
+*.py[cod]
 .venv/
 venv/
 backups/
 logs/
 *.log
 data/
+requirements-installed.txt
 .DS_Store

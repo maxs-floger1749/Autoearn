@@ -37,10 +37,15 @@ def get_data():
         }
 
         if "priority_score" in columns:
-            jobs = db.execute("""
+            reason_expr = (
+                "priority_reason"
+                if "priority_reason" in columns
+                else "'' AS priority_reason"
+            )
+            jobs = db.execute(f"""
                 SELECT id, source, title, url, reward, status,
                        priority_score, priority_level,
-                       eligibility, priority_reason
+                       eligibility, {reason_expr}
                 FROM opportunities
                 ORDER BY priority_score DESC, id DESC
                 LIMIT 200
